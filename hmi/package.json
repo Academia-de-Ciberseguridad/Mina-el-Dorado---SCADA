@@ -1,0 +1,11 @@
+{
+  "name": "mina-eldorado-hmi",
+  "version": "1.0.0",
+  "description": "HMI Web - Mina El Dorado SCADA",
+  "main": "server.js",
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0",
+    "redis": "^4.6.12"
+  }
+}

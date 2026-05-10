@@ -1,0 +1,276 @@
+version: '3.8'
+
+# ============================================================
+#  MINA EL DORADO LATAM - Entorno SCADA Pentesting Educativo
+#  Academia de Ciberseguridad LATAM - Modulo 3: Scanning ICS
+#  Diapositivas 191-238 | Aguascalientes, Mexico
+# ============================================================
+
+networks:
+  # Red de control industrial (OT) - donde viven los PLCs
+  ot_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.10.0/24
+          gateway: 172.25.10.1
+  # Red corporativa (IT) - donde vive el HMI y la engineering workstation
+  it_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.20.0/24
+          gateway: 172.25.20.1
+  # Red DMZ - historian y servicios intermedios
+  dmz_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.30.0/24
+          gateway: 172.25.30.1
+
+services:
+
+  # =========== ORQUESTADOR + ESTADO COMPARTIDO ===========
+  redis:
+    image: redis:7-alpine
+    container_name: mina_redis
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.5
+    restart: unless-stopped
+
+  coordinator:
+    build: ./coordinator
+    container_name: mina_coordinator
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.6
+      it_network:
+        ipv4_address: 172.25.20.6
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    restart: unless-stopped
+
+  # =========== HMI WEB (Interfaz visual de la mina) ===========
+  hmi:
+    build: ./hmi
+    container_name: mina_hmi
+    depends_on:
+      - redis
+      - coordinator
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PORT=8080
+    ports:
+      - "8080:8080"   # HMI accesible en http://localhost:8080
+    networks:
+      it_network:
+        ipv4_address: 172.25.20.10
+      ot_network:
+        ipv4_address: 172.25.10.10
+    restart: unless-stopped
+
+  # =========== PLCs INDUSTRIALES ===========
+
+  # --- PLC-001 Trituradora primaria (Schneider M340 simulado, Modbus TCP) ---
+  plc-trituradora:
+    build: ./plcs/modbus-trituradora
+    container_name: plc_trituradora
+    hostname: PLC-CRUSHER-01
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PLC_ID=trituradora
+      - VENDOR=Schneider Electric
+      - MODEL=Modicon M340
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.21
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # --- PLC-002 Banda transportadora (Allen-Bradley simulado, Modbus TCP) ---
+  plc-banda:
+    build: ./plcs/modbus-banda
+    container_name: plc_banda
+    hostname: PLC-CONVEYOR-02
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PLC_ID=banda
+      - VENDOR=Allen-Bradley
+      - MODEL=ControlLogix 1756-L73
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.22
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # --- PLC-003 Bombas de agua / dewatering (Siemens S7-1200, S7comm) ---
+  plc-bombas:
+    build: ./plcs/s7-bombas
+    container_name: plc_bombas
+    hostname: PLC-PUMPS-03
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PLC_ID=bombas
+      - VENDOR=Siemens
+      - MODEL=S7-1200 CPU 1214C
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.23
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # --- PLC-004 Ventilacion subterranea (Allen-Bradley, EtherNet/IP) ---
+  plc-ventilacion:
+    build: ./plcs/enip-ventilacion
+    container_name: plc_ventilacion
+    hostname: PLC-VENT-04
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PLC_ID=ventilacion
+      - VENDOR=Rockwell Automation
+      - MODEL=CompactLogix 5380
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.24
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # --- RTU-005 Cargador frontal / pala (DNP3 outstation) ---
+  rtu-cargador:
+    build: ./plcs/dnp3-cargador
+    container_name: rtu_cargador
+    hostname: RTU-LOADER-05
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PLC_ID=cargador
+      - VENDOR=SEL
+      - MODEL=SEL-3530 RTAC
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.25
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # --- BMS-006 Edificios administrativos (BACnet) ---
+  bms-edificios:
+    build: ./plcs/bacnet-edificios
+    container_name: bms_edificios
+    hostname: BMS-BLDG-06
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+      - PLC_ID=edificios
+      - VENDOR=Honeywell
+      - MODEL=ComfortPoint Open
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.26
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # --- OPC-007 Servidor OPC UA Kepware (KEPServerEX simulado) ---
+  opcua-scada:
+    build: ./plcs/opcua-scada
+    container_name: opcua_scada
+    hostname: OPCUA-KEP-07
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.27
+    restart: unless-stopped
+
+  # --- IEC-008 Subestación eléctrica (IEC 60870-5-104) ---
+  iec104-electrica:
+    build: ./plcs/iec104-electrica
+    container_name: iec104_electrica
+    hostname: RTU-SUB-08
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=172.25.10.5
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.28
+    restart: unless-stopped
+
+  # =========== INFRAESTRUCTURA OT ===========
+
+  # --- Router/Switch industrial con SNMP v1/v2c (community 'public') ---
+  snmp-router:
+    build: ./snmp-router
+    container_name: switch_industrial
+    hostname: SW-CORE-01
+    networks:
+      ot_network:
+        ipv4_address: 172.25.10.30
+    restart: unless-stopped
+
+  # --- Engineering Workstation (Linux con servicios viejos) ---
+  engineering-ws:
+    build: ./engineering-ws
+    container_name: engineering_ws
+    hostname: ENG-WKS-01
+    networks:
+      it_network:
+        ipv4_address: 172.25.20.40
+      ot_network:
+        ipv4_address: 172.25.10.40
+    restart: unless-stopped
+
+  # --- Historian (DMZ - base de datos del proceso) ---
+  historian:
+    build: ./historian
+    container_name: historian_db
+    hostname: HIST-DB-01
+    networks:
+      dmz_network:
+        ipv4_address: 172.25.30.50
+      ot_network:
+        ipv4_address: 172.25.10.50
+    restart: unless-stopped
+
+  # =========== KALI ATACANTE (toolkit pre-cargado) ===========
+  # Contenedor con TODAS las herramientas ICS pre-instaladas.
+  # Acceso: docker exec -it kali_attacker bash
+  attacker:
+    build: ./attacker-toolkit
+    container_name: kali_attacker
+    hostname: kali-attacker
+    networks:
+      it_network:
+        ipv4_address: 172.25.20.99
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    tty: true
+    stdin_open: true
+    restart: unless-stopped
+    volumes:
+      - ./captures:/captures

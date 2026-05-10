@@ -1,0 +1,299 @@
+/* ============================================================
+   MINA EL DORADO HMI - Estilo Industrial Profesional
+   Inspirado en HMIs reales de Wonderware, Wincc, Ignition
+   ============================================================ */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Segoe UI', 'Roboto', Arial, sans-serif;
+  background: #0a1428;
+  color: #e0e6ed;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ============== HEADER ============== */
+#topbar {
+  background: linear-gradient(135deg, #1a2540 0%, #0d1729 100%);
+  padding: 12px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 3px solid #f0a500;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+}
+
+.brand { display: flex; align-items: center; gap: 16px; }
+.logo {
+  font-size: 42px;
+  background: #f0a500;
+  width: 60px; height: 60px;
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+}
+.brand h1 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fff;
+}
+.subtitle { font-size: 11px; color: #8595af; }
+
+.brand-right { display: flex; gap: 24px; }
+.info-block { display: flex; flex-direction: column; align-items: flex-end; }
+.info-block .label { font-size: 10px; color: #6b7a99; letter-spacing: 1px; }
+.info-block .value { font-size: 14px; font-weight: bold; color: #fff; }
+
+.badge {
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-weight: 800 !important;
+}
+.badge.VERDE { background: #27ae60; color: white; }
+.badge.AMARILLO { background: #f39c12; color: black; }
+.badge.ROJO { background: #c0392b; color: white; animation: pulse 1s infinite; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* ============== ALERTA BANNER ============== */
+#alerta-banner {
+  background: repeating-linear-gradient(45deg, #c0392b, #c0392b 20px, #a93226 20px, #a93226 40px);
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-weight: bold;
+  font-size: 18px;
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+  border-top: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  animation: alerta-flash 0.6s infinite;
+}
+@keyframes alerta-flash {
+  0%, 100% { background-color: #c0392b; }
+  50% { background-color: #e74c3c; }
+}
+#alerta-banner.oculto { display: none !important; }
+.alerta-icon { font-size: 32px; animation: shake 0.4s infinite; }
+@keyframes shake {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-15deg); }
+  75% { transform: rotate(15deg); }
+}
+#alerta-detalle { font-size: 14px; opacity: 0.9; margin-left: auto; }
+
+/* ============== STATS PRINCIPALES ============== */
+#stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  padding: 16px 24px;
+  background: #0d1729;
+  border-bottom: 1px solid #1a2540;
+}
+.stat {
+  background: linear-gradient(180deg, #16223e 0%, #101a30 100%);
+  padding: 16px;
+  border-radius: 6px;
+  border-left: 4px solid #3498db;
+  position: relative;
+}
+.stat.danger { border-left-color: #e74c3c; }
+.stat-label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #6b7a99;
+  margin-bottom: 4px;
+}
+.stat-value {
+  display: block;
+  font-size: 32px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.1;
+  font-family: 'Consolas', 'Monaco', monospace;
+}
+.stat.danger .stat-value { color: #ff6b6b; }
+.stat-unit {
+  font-size: 12px;
+  color: #8595af;
+  font-weight: bold;
+}
+.stat-help { font-size: 10px; color: #6b7a99; margin-top: 6px; }
+.stat-bar {
+  margin-top: 8px;
+  height: 4px;
+  background: #1a2540;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.stat-bar-fill {
+  height: 100%;
+  background: #3498db;
+  transition: width 0.6s ease;
+}
+.stat-bar-fill.green { background: #27ae60; }
+
+/* ============== PRINCIPAL ============== */
+#principal {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  padding: 16px 24px;
+}
+
+/* Vista mina */
+#vista-mina {
+  background: linear-gradient(180deg, #16223e 0%, #101a30 100%);
+  border-radius: 8px;
+  padding: 16px;
+  border: 1px solid #1f3252;
+}
+#vista-mina h2 {
+  font-size: 13px;
+  color: #6b7a99;
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+
+#mina-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #0a1428;
+  border-radius: 6px;
+}
+
+.label-mina {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  text-anchor: middle;
+  font-family: Arial, sans-serif;
+}
+
+/* Estados visuales de los equipos */
+.equipo.STOPPED rect:not([fill="#222"]):not([fill="#000"]),
+.equipo.CRASHED rect:not([fill="#222"]):not([fill="#000"]),
+.equipo.STOPPED circle:not([fill="#000"]),
+.equipo.CRASHED circle:not([fill="#000"]) {
+  filter: grayscale(100%) brightness(0.4);
+}
+
+.equipo.CRASHED text {
+  fill: #ff6b6b !important;
+}
+
+.equipo.WARNING text {
+  fill: #f39c12 !important;
+}
+
+/* Animacion engranajes (solo si esta RUNNING) */
+.gear { transform-origin: center; transform-box: fill-box; }
+.equipo.RUNNING .gear { animation: rotar 2s linear infinite; }
+@keyframes rotar { to { transform: rotate(360deg); } }
+
+/* Animacion ventilador */
+.ventilador { transform-origin: center; transform-box: fill-box; }
+.equipo.RUNNING .ventilador { animation: rotar 0.5s linear infinite; }
+
+/* Animacion banda (mineral moviendose) */
+#banda-mineral { animation: mover-mineral 2s linear infinite; }
+@keyframes mover-mineral {
+  from { transform: translateX(0); }
+  to { transform: translateX(40px); }
+}
+#g-banda.STOPPED #banda-mineral,
+#g-banda.CRASHED #banda-mineral { animation-play-state: paused; opacity: 0.3; }
+
+/* Lateral */
+#lateral { display: flex; flex-direction: column; gap: 12px; }
+
+.panel {
+  background: linear-gradient(180deg, #16223e 0%, #101a30 100%);
+  border-radius: 6px;
+  padding: 14px;
+  border: 1px solid #1f3252;
+}
+.panel h3 {
+  font-size: 11px;
+  color: #6b7a99;
+  letter-spacing: 1.5px;
+  margin-bottom: 10px;
+  font-weight: 700;
+  border-bottom: 1px solid #1f3252;
+  padding-bottom: 8px;
+}
+
+/* Tabla equipos */
+.tabla-equipos { width: 100%; border-collapse: collapse; font-size: 11px; }
+.tabla-equipos th {
+  text-align: left;
+  padding: 6px 4px;
+  color: #6b7a99;
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+.tabla-equipos td { padding: 6px 4px; border-top: 1px solid #1a2540; }
+.tabla-equipos .estado-RUNNING { color: #27ae60; font-weight: bold; }
+.tabla-equipos .estado-STOPPED { color: #e67e22; font-weight: bold; }
+.tabla-equipos .estado-CRASHED { color: #e74c3c; font-weight: bold; animation: pulse 1s infinite; }
+.tabla-equipos .estado-WARNING { color: #f39c12; font-weight: bold; }
+
+/* Tecnicas detectadas */
+#tecnicas-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tecnica {
+  background: #1a2540;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  border: 1px solid #2c3e50;
+}
+.tecnica.peligrosa { background: #c0392b; border-color: #e74c3c; color: white; }
+.sin-datos { color: #6b7a99; font-size: 11px; font-style: italic; }
+
+/* Alertas */
+#alertas-list { max-height: 280px; overflow-y: auto; }
+.alerta {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.alerta-CRITICAL { background: rgba(192, 57, 43, 0.25); border-left: 3px solid #c0392b; }
+.alerta-WARNING { background: rgba(243, 156, 18, 0.2); border-left: 3px solid #f39c12; }
+.alerta-INFO { background: rgba(52, 152, 219, 0.2); border-left: 3px solid #3498db; }
+.alerta-ts { font-size: 9px; color: #8595af; }
+.alerta-msg { color: #fff; }
+
+/* Footer */
+footer {
+  padding: 8px 24px;
+  background: #0d1729;
+  border-top: 1px solid #1a2540;
+  font-size: 11px;
+  color: #6b7a99;
+  text-align: center;
+}
+.conectado { color: #27ae60; font-weight: bold; }
+.desconectado { color: #e74c3c; font-weight: bold; animation: pulse 1s infinite; }
+
+/* Responsivo */
+@media (max-width: 1100px) {
+  #principal { grid-template-columns: 1fr; }
+  #stats { grid-template-columns: repeat(2, 1fr); }
+}

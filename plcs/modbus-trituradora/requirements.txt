@@ -1,0 +1,2 @@
+pymodbus==3.6.4
+redis==5.0.1

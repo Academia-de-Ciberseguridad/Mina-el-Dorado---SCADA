@@ -1,0 +1,142 @@
+# =====================================================================
+#  Reglas Snort/Suricata personalizadas para Mina El Dorado LATAM
+#  Inspiradas en Digital Bond Quickdraw, adaptadas al lab
+#
+#  Carga estas reglas en un Suricata sniffeando la interfaz de la red OT
+#  y verás en tiempo real las alertas de los ataques didácticos.
+# =====================================================================
+
+# === SCANNING DETECTION ===
+
+# Alerta 10001: NULL scan (TCP sin flags)
+alert tcp any any -> $OT_NETWORK any (msg:"MINA NULL scan detectado"; \
+    flags:0; sid:10001; rev:1; classtype:attempted-recon;)
+
+# Alerta 10002: FIN scan
+alert tcp any any -> $OT_NETWORK any (msg:"MINA FIN scan detectado"; \
+    flags:F; sid:10002; rev:1; classtype:attempted-recon;)
+
+# Alerta 10003: Xmas scan
+alert tcp any any -> $OT_NETWORK any (msg:"MINA XMAS scan detectado"; \
+    flags:FPU; sid:10003; rev:1; classtype:attempted-recon;)
+
+# Alerta 10004: SYN scan masivo
+alert tcp any any -> $OT_NETWORK any (msg:"MINA SYN flood/scan posible"; \
+    flags:S; threshold:type both, track by_src, count 50, seconds 5; \
+    sid:10004; rev:1; classtype:attempted-recon;)
+
+# Alerta 10005: SCAPY default User-Agent en TCP options
+alert tcp any any -> $OT_NETWORK any (msg:"MINA Posible Scapy/Python pentest tool"; \
+    window:8192; sid:10005; rev:1; classtype:attempted-recon;)
+
+# === MODBUS ===
+
+# Alerta 11001: Modbus FC 0x05 (Write Single Coil) - escritura potencialmente peligrosa
+alert tcp any any -> $OT_NETWORK 502 (msg:"MINA Modbus Write Single Coil"; \
+    content:"|00 00|"; offset:2; depth:2; \
+    content:"|05|"; offset:7; depth:1; \
+    sid:11001; rev:1; classtype:attempted-admin;)
+
+# Alerta 11002: Modbus FC 0x06 (Write Single Register)
+alert tcp any any -> $OT_NETWORK 502 (msg:"MINA Modbus Write Single Register"; \
+    content:"|06|"; offset:7; depth:1; \
+    sid:11002; rev:1; classtype:attempted-admin;)
+
+# Alerta 11003: Modbus FC 0x10 (Write Multiple Registers)
+alert tcp any any -> $OT_NETWORK 502 (msg:"MINA Modbus Write Multiple Registers"; \
+    content:"|10|"; offset:7; depth:1; \
+    sid:11003; rev:1; classtype:attempted-admin;)
+
+# Alerta 11004: Modbus FC 0x2B (Read Device Identification) - reconocimiento
+alert tcp any any -> $OT_NETWORK 502 (msg:"MINA Modbus Read Device Identification (recon)"; \
+    content:"|2B|"; offset:7; depth:1; \
+    sid:11004; rev:1; classtype:attempted-recon;)
+
+# Alerta 11005: Magic value 0xDEAD escrito (intento de Stop CPU)
+alert tcp any any -> $OT_NETWORK 502 (msg:"MINA CVE-2018-7842 — Stop CPU magic value 0xDEAD"; \
+    content:"|DE AD|"; \
+    sid:11005; rev:1; classtype:attempted-dos;)
+
+# === S7COMM ===
+
+# Alerta 12001: S7 Stop CPU command (CVE-2017-12741)
+alert tcp any any -> $OT_NETWORK 102 (msg:"MINA CVE-2017-12741 — S7 Stop CPU command"; \
+    content:"|32|"; offset:7; depth:1; \
+    content:"|29|"; offset:24; depth:1; \
+    sid:12001; rev:1; classtype:attempted-dos;)
+
+# Alerta 12002: S7 Setup Communication
+alert tcp any any -> $OT_NETWORK 102 (msg:"MINA S7 Setup Communication"; \
+    content:"|32|"; offset:7; depth:1; \
+    content:"|F0|"; offset:24; depth:1; \
+    sid:12002; rev:1; classtype:attempted-recon;)
+
+# === DNP3 ===
+
+# Alerta 13001: DNP3 fragmento mal formado (CVE-2013-2787)
+alert tcp any any -> $OT_NETWORK 20000 (msg:"MINA CVE-2013-2787 — DNP3 length anomalia"; \
+    content:"|05 64|"; depth:2; \
+    sid:13001; rev:1; classtype:attempted-dos;)
+
+# === ETHERNET/IP ===
+
+# Alerta 14001: List Identity request
+alert tcp any any -> $OT_NETWORK 44818 (msg:"MINA EtherNet/IP List Identity (recon)"; \
+    content:"|63 00|"; depth:2; \
+    sid:14001; rev:1; classtype:attempted-recon;)
+
+# === BACNET ===
+
+# Alerta 15001: BACnet Who-Is broadcast
+alert udp any any -> $OT_NETWORK 47808 (msg:"MINA BACnet Who-Is (recon)"; \
+    content:"|81 0B|"; depth:2; \
+    sid:15001; rev:1; classtype:attempted-recon;)
+
+# === IEC-104 ===
+
+# Alerta 16001: IEC-104 STARTDT activation
+alert tcp any any -> $OT_NETWORK 2404 (msg:"MINA IEC-104 STARTDT activation (sin auth)"; \
+    content:"|68 04 07|"; depth:3; \
+    sid:16001; rev:1; classtype:attempted-recon;)
+
+# Alerta 16002: IEC-104 single command (potencial sabotaje)
+alert tcp any any -> $OT_NETWORK 2404 (msg:"MINA IEC-104 C_SC_NA_1 single command"; \
+    content:"|68|"; depth:1; \
+    content:"|2D|"; \
+    sid:16002; rev:1; classtype:attempted-admin;)
+
+# === SNMP ===
+
+# Alerta 17001: SNMP community 'public'
+alert udp any any -> $OT_NETWORK 161 (msg:"MINA SNMP community 'public' (default cred)"; \
+    content:"|04 06|public"; \
+    sid:17001; rev:1; classtype:attempted-recon;)
+
+# Alerta 17002: SNMP community 'private'
+alert udp any any -> $OT_NETWORK 161 (msg:"MINA SNMP community 'private' (default cred)"; \
+    content:"|04 07|private"; \
+    sid:17002; rev:1; classtype:attempted-recon;)
+
+# === OPC UA ===
+
+# Alerta 18001: OPC UA HEL (Hello) message - inicio de sesión
+alert tcp any any -> $OT_NETWORK 4840 (msg:"MINA OPC UA Hello message"; \
+    content:"HELF"; depth:4; \
+    sid:18001; rev:1; classtype:attempted-recon;)
+
+# === DCOM/RPC (OPC Classic) ===
+
+# Alerta 19001: RPC ep_lookup en puerto 135
+alert tcp any any -> any 135 (msg:"MINA DCOM RPC endpoint lookup (OPC Classic surface)"; \
+    sid:19001; rev:1; classtype:attempted-recon;)
+
+# === GENÉRICAS ===
+
+# Alerta 20001: Telnet en red OT (debería estar prohibido)
+alert tcp any any -> $OT_NETWORK 23 (msg:"MINA Telnet en red OT (mala práctica)"; \
+    flags:S; sid:20001; rev:1; classtype:protocol-command-decode;)
+
+# Alerta 20002: FTP login anonymous
+alert tcp any any -> any 21 (msg:"MINA FTP login anonymous"; \
+    content:"USER anonymous"; nocase; \
+    sid:20002; rev:1; classtype:suspicious-login;)
