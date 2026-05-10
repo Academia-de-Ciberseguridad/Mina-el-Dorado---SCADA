@@ -12,9 +12,18 @@ Este modulo es el "cerebro" de la mina. Hace tres cosas:
      Cuando un alumno modifica un registro Modbus en un PLC,
      el efecto se propaga al proceso real.
 
-  3) DETECTA scanning agresivo via sniffing de la red OT.
-     Si un atacante hace -T4/-T5, masscan, o demasiados paquetes
-     por segundo, los PLCs se "caen" y la PRODUCCION SE DETIENE.
+  3) DETECTA scanning agresivo combinando dos fuentes:
+       a) Sniffer scapy en la red OT — capta ARP/broadcast/multicast
+          (lo que ve el bridge Docker; el unicast inter-contenedor
+          NO se entrega a otras interfaces, asi que esto solo cubre
+          la fase de host-discovery).
+       b) Eventos de conexion publicados por cada PLC en Redis
+          (lista `ot:scan_events`), que registran cada conexion TCP
+          /UDP entrante con timestamp + ip origen + protocolo.
+
+     Si los PPS combinados sostenidos pasan de los umbrales, los
+     PLCs se "caen" y la PRODUCCION SE DETIENE — exactamente lo que
+     ocurre en una OT real bajo escaneo agresivo.
 
 Academia de Ciberseguridad LATAM | Aguascalientes, MX
 ============================================================
@@ -29,7 +38,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 
 import redis.asyncio as redis
-from scapy.all import sniff, IP, TCP, UDP, ICMP
+from scapy.all import sniff, IP, TCP, UDP, ICMP, ARP
 
 REDIS_HOST = os.environ.get("REDIS_HOST", "172.25.10.5")
 REDIS_PORT = 6379
@@ -138,6 +147,30 @@ MINA_INICIAL = {
             "ocupacion": 142,
             "consumo_kw": 85,
         },
+        "opcua": {
+            "nombre": "Servidor OPC UA Kepware (KEPServerEX 6.11)",
+            "ip": "172.25.10.27",
+            "vendor": "Kepware",
+            "modelo": "KEPServerEX 6.11",
+            "protocolo": "OPC UA/4840",
+            "estado": "RUNNING",
+            "tags_publicados": 24,
+            "clientes_conectados": 1,
+            "uptime_h": 720,
+        },
+        "subestacion": {
+            "nombre": "Subestación Eléctrica RTU560",
+            "ip": "172.25.10.28",
+            "vendor": "ABB",
+            "modelo": "RTU560",
+            "protocolo": "IEC 60870-5-104/2404",
+            "estado": "RUNNING",
+            "tension_kv": 34.5,
+            "corriente_a": 420,
+            "frecuencia_hz": 60.0,
+            "potencia_mw": 8.4,
+            "interruptores_cerrados": 4,
+        },
     },
     "seguridad": {
         "scanning_detectado": False,
@@ -163,15 +196,32 @@ TCP_FLAGS_NULL = 0x00
 TCP_FLAGS_FIN = 0x01
 TCP_FLAGS_XMAS = 0x29  # FIN+PSH+URG
 
+# Clave de la cola de eventos de scan publicada por los PLCs
+REDIS_SCAN_EVENTS = "ot:scan_events"
+
 # -------------------- CLASE PRINCIPAL --------------------
 
 
 class CoordinadorMina:
+    # IPs internas que generan trafico legitimo en la red OT (heartbeat con redis,
+    # publicacion de estado, lecturas/escrituras del proceso). NO deben contar como
+    # paquetes "de scanning" o el sistema dispararia alertas en idle.
+    INTERNAL_OT_IPS = frozenset({
+        "172.25.10.5",   # redis
+        "172.25.10.6",   # coordinator
+        "172.25.10.10",  # hmi (interfaz ot)
+        "172.25.10.21", "172.25.10.22", "172.25.10.23", "172.25.10.24",
+        "172.25.10.25", "172.25.10.26", "172.25.10.27", "172.25.10.28",
+        "172.25.10.30",  # snmp switch
+        "172.25.10.40",  # engineering-ws (interfaz ot)
+        "172.25.10.50",  # historian (interfaz ot)
+    })
+
     def __init__(self):
         self.r = None
         self.estado = json.loads(json.dumps(MINA_INICIAL))
         # Ventana deslizante de paquetes (ultimos 10 segundos)
-        self.ventana_paquetes = deque(maxlen=10000)
+        self.ventana_paquetes = deque(maxlen=20000)
         self.flags_observados = defaultdict(int)
         self.ips_atacantes = defaultdict(int)
         self.tipos_scan_vistos = set()
@@ -281,6 +331,24 @@ class CoordinadorMina:
                 if eq["edificios"]["estado"] == "RUNNING":
                     eq["edificios"]["temperatura_oficinas"] = round(22.5 + random.uniform(-0.5, 0.5), 1)
 
+                # === OPC UA Server (telemetria de gateway, no produccion directa) ===
+                if eq["opcua"]["estado"] == "RUNNING":
+                    eq["opcua"]["clientes_conectados"] = max(0, eq["opcua"]["clientes_conectados"]
+                                                              + random.choice([-1, 0, 0, 0, 1]))
+                    eq["opcua"]["clientes_conectados"] = min(8, max(0, eq["opcua"]["clientes_conectados"]))
+
+                # === Subestacion electrica (alimentacion) ===
+                if eq["subestacion"]["estado"] == "RUNNING":
+                    eq["subestacion"]["tension_kv"] = round(34.5 + random.uniform(-0.3, 0.3), 2)
+                    eq["subestacion"]["corriente_a"] = round(420 + random.uniform(-15, 15), 1)
+                    eq["subestacion"]["frecuencia_hz"] = round(60.0 + random.uniform(-0.05, 0.05), 2)
+                    eq["subestacion"]["potencia_mw"] = round(8.4 + random.uniform(-0.4, 0.4), 2)
+                elif eq["subestacion"]["estado"] in ("STOPPED", "CRASHED"):
+                    # Blackout: si la subestacion cae todo se queda sin energia
+                    eq["subestacion"]["tension_kv"] = 0
+                    eq["subestacion"]["corriente_a"] = 0
+                    eq["subestacion"]["potencia_mw"] = 0
+
                 # === CALCULO DE PRODUCCION GLOBAL ===
                 # Si los equipos criticos estan caidos, no hay produccion
                 criticos_caidos = []
@@ -304,8 +372,24 @@ class CoordinadorMina:
                     prod["toneladas_dia"] = round(
                         prod["toneladas_dia"] + (prod["tph_actual"] / 3600.0), 2)
 
-                # Nivel de amenaza global segun alertas y agresividad
-                if any(a["severidad"] == "CRITICAL" for a in self.estado["seguridad"]["alertas"][:5]):
+                # Nivel de amenaza global: ROJO si hubo CRITICAL recientemente
+                # (60 s) o si actualmente hay PLCs caidos por ataque; AMARILLO
+                # cuando el sniffer detecta trafico anomalo; VERDE en idle.
+                ahora = time.time()
+                hay_critical_reciente = False
+                for a in self.estado["seguridad"]["alertas"][:10]:
+                    if a["severidad"] != "CRITICAL":
+                        continue
+                    try:
+                        ts_alerta = datetime.fromisoformat(a["ts"]).timestamp()
+                    except Exception:
+                        continue
+                    if ahora - ts_alerta < 60:
+                        hay_critical_reciente = True
+                        break
+                hay_plc_crashed = any(eq["estado"] == "CRASHED"
+                                      for eq in self.estado["equipos"].values())
+                if hay_critical_reciente or hay_plc_crashed:
                     self.estado["seguridad"]["nivel_amenaza"] = "ROJO"
                 elif self.estado["seguridad"]["agresividad_actual"] > LIMITE_PPS_WARNING:
                     self.estado["seguridad"]["nivel_amenaza"] = "AMARILLO"
@@ -323,7 +407,7 @@ class CoordinadorMina:
 
     async def sincronizar_plcs(self):
         """Lee los registros que los PLCs publicaron en Redis y aplica efectos.
-        
+
         Cuando un alumno hace 'mbtget -w5 -a 0 0 [PLC]' (apaga un coil),
         el PLC publica el cambio en Redis y aqui lo aplicamos al proceso.
         """
@@ -395,25 +479,31 @@ class CoordinadorMina:
     # ------------------ DETECCION DE SCANNING AGRESIVO ------------------
 
     def callback_paquete(self, pkt):
-        """Se llama por cada paquete que llega a la red OT."""
+        """Sniffer pasivo. Cuenta ARP/broadcasts (lo unico que el bridge Docker
+        entrega a otras interfaces) — el unicast inter-contenedor lo cubre la
+        instrumentacion en cada PLC (`drenar_eventos_plcs`)."""
         try:
+            ahora = time.time()
+            if ARP in pkt:
+                # ARP requests son la firma clasica de host-discovery (nmap -sn)
+                if pkt[ARP].op == 1:  # who-has
+                    self.ventana_paquetes.append(ahora)
+                    self.tipos_scan_vistos.add("ARP_SCAN")
+                    src = pkt[ARP].psrc
+                    if src not in self.INTERNAL_OT_IPS:
+                        self.ips_atacantes[src] += 1
+                return
+
             if IP not in pkt:
                 return
-            ahora = time.time()
-            self.ventana_paquetes.append(ahora)
-
             ip_src = pkt[IP].src
-            # No contar trafico interno entre PLCs y coordinator
-            if ip_src.startswith("172.25.10.") and not ip_src.endswith(".40"):
-                # Solo eng-ws (.40) y trafico externo cuentan
-                if ip_src not in ("172.25.10.21", "172.25.10.22", "172.25.10.23",
-                                  "172.25.10.24", "172.25.10.25", "172.25.10.26",
-                                  "172.25.10.5", "172.25.10.6", "172.25.10.10"):
-                    self.ips_atacantes[ip_src] += 1
-            else:
-                self.ips_atacantes[ip_src] += 1
+            ip_dst = pkt[IP].dst
+            if ip_src in self.INTERNAL_OT_IPS and ip_dst in self.INTERNAL_OT_IPS:
+                return
+            self.ventana_paquetes.append(ahora)
+            atacante = ip_src if ip_src not in self.INTERNAL_OT_IPS else ip_dst
+            self.ips_atacantes[atacante] += 1
 
-            # Detectar tipos de scan por flags TCP
             if TCP in pkt:
                 flags = int(pkt[TCP].flags)
                 if flags == TCP_FLAGS_NULL:
@@ -422,9 +512,9 @@ class CoordinadorMina:
                     self.tipos_scan_vistos.add("FIN_SCAN")
                 elif flags == TCP_FLAGS_XMAS:
                     self.tipos_scan_vistos.add("XMAS_SCAN")
-                elif flags == 0x02:  # SYN solo
+                elif flags == 0x02:
                     self.tipos_scan_vistos.add("SYN_SCAN")
-                elif flags == 0x10:  # ACK solo
+                elif flags == 0x10:
                     self.tipos_scan_vistos.add("ACK_SCAN")
             if ICMP in pkt:
                 icmp_type = pkt[ICMP].type
@@ -434,7 +524,7 @@ class CoordinadorMina:
                     self.tipos_scan_vistos.add("ICMP_TIMESTAMP")
             if UDP in pkt:
                 self.tipos_scan_vistos.add("UDP_SCAN")
-        except Exception as e:
+        except Exception:
             pass
 
     def _detectar_iface_ot(self):
@@ -449,10 +539,10 @@ class CoordinadorMina:
             for line in out.stdout.splitlines():
                 line = line.strip()
                 if line and line[0].isdigit() and ":" in line:
-                    # "2: eth0: ..."
+                    # "2: eth0@if120: ..."  ← el "@ifNN" es el peer del veth en Docker
                     parts = line.split(":")
                     if len(parts) >= 2:
-                        current = parts[1].strip()
+                        current = parts[1].strip().split("@")[0]
                 elif "inet " in line and current:
                     ip = line.split()[1].split("/")[0]
                     ifaces[current] = ip
@@ -460,7 +550,6 @@ class CoordinadorMina:
                 if ip.startswith("172.25.10."):
                     print(f"[sniffer] Interfaz OT detectada: {name} ({ip})")
                     return name
-            # Fallback al primero que no sea loopback
             for name in ifaces:
                 if name != "lo":
                     print(f"[sniffer] Sin red OT, usando {name}")
@@ -473,31 +562,74 @@ class CoordinadorMina:
         """Inicia el sniffer en hilo separado (scapy es bloqueante)."""
         try:
             iface = self._detectar_iface_ot()
-            sniff(iface=iface, prn=self.callback_paquete, store=False, filter="ip")
+            sniff(iface=iface, prn=self.callback_paquete, store=False)
         except Exception as e:
             print(f"[ERROR sniffer] {e}. Funcion de deteccion no disponible.")
 
+    async def drenar_eventos_plcs(self):
+        """Drena agresivamente la cola `ot:scan_events` que los PLCs llenan
+        en Redis. Sin esto, scans rapidos (-T5) entregan miles de eventos en
+        300ms y la ventana de 1s no los ve. Cada evento entra al deque con
+        TS de captura — mantenemos esa fidelidad temporal."""
+        while True:
+            try:
+                # LPOP con cuenta es atomico (Redis 6.2+) y mucho mas rapido
+                # que pedir uno por uno.
+                lote = await self.r.lpop(REDIS_SCAN_EVENTS, 2000)
+                if not lote:
+                    await asyncio.sleep(0.1)
+                    continue
+                if isinstance(lote, str):
+                    lote = [lote]
+                ahora = time.time()
+                for raw in lote:
+                    try:
+                        ev = json.loads(raw)
+                    except Exception:
+                        continue
+                    self.ventana_paquetes.append(ev.get("ts", ahora))
+                    src = ev.get("src", "")
+                    if src and src not in self.INTERNAL_OT_IPS:
+                        self.ips_atacantes[src] += 1
+                    proto = ev.get("proto")
+                    if proto:
+                        self.tipos_scan_vistos.add(proto)
+                # Si queda mas en la cola, no dormimos — drenamos hasta vaciar.
+                if len(lote) >= 2000:
+                    continue
+                await asyncio.sleep(0.1)
+            except Exception as e:
+                print(f"[ERROR drenaje] {e}")
+                await asyncio.sleep(1)
+
     async def evaluar_amenaza(self):
-        """Cada segundo evalua si la red esta siendo escaneada agresivamente."""
+        """Cada segundo evalua si la red esta siendo escaneada agresivamente.
+        Usamos una ventana suavizada de 3 segundos para no perder bursts
+        cortos de scans -T5/masscan."""
         while True:
             try:
                 ahora = time.time()
-                # Snapshot del deque para evitar race con el thread del sniffer
                 snapshot = list(self.ventana_paquetes)
-                # Contar paquetes de los ultimos 1 segundo
-                ultimos = [t for t in snapshot if ahora - t < 1.0]
-                pps = len(ultimos)
+                ultimos = [t for t in snapshot if ahora - t < 3.0]
+                pps = len(ultimos) // 3  # promedio en ventana de 3s
+                pps_inst = sum(1 for t in snapshot if ahora - t < 1.0)
+                # Mostramos el mayor entre instantaneo y promedio para que
+                # bursts no pasen desapercibidos en el HMI.
+                pps = max(pps, pps_inst)
 
                 self.estado["seguridad"]["agresividad_actual"] = pps
                 if pps > self.estado["seguridad"]["agresividad_max"]:
                     self.estado["seguridad"]["agresividad_max"] = pps
 
-                # Tecnicas detectadas
                 self.estado["seguridad"]["tecnicas_detectadas"] = sorted(self.tipos_scan_vistos)
+                # Top atacantes (IPs externas) por volumen de paquetes
+                top = sorted(self.ips_atacantes.items(), key=lambda x: x[1], reverse=True)[:8]
+                self.estado["seguridad"]["atacantes_top"] = [
+                    {"ip": ip, "paquetes": cnt} for ip, cnt in top
+                ]
 
                 # === Reglas de respuesta ===
 
-                # WARNING: scan moderado
                 if pps > LIMITE_PPS_WARNING and pps <= LIMITE_PPS_DANIO:
                     if not self.estado["seguridad"]["scanning_detectado"]:
                         self.estado["seguridad"]["scanning_detectado"] = True
@@ -506,9 +638,7 @@ class CoordinadorMina:
                             None)
                         self.estado["seguridad"]["score_atacante"] += 5
 
-                # DANIO: un PLC se cae al azar
                 elif pps > LIMITE_PPS_DANIO and pps <= LIMITE_PPS_CATASTROFE:
-                    # Cooldown: solo tirar 1 PLC cada 15 segundos para no ser injusto
                     if self.t_ultimo_paro is None or (ahora - self.t_ultimo_paro) > 15:
                         plcs_disponibles = [p for p in ["trituradora", "banda", "bombas",
                                                          "ventilacion", "cargador"]
@@ -525,7 +655,6 @@ class CoordinadorMina:
                                 victima)
                             self.estado["seguridad"]["score_atacante"] += 25
 
-                # CATASTROFE: scanning insano (T5/masscan), tira toda la mina
                 elif pps > LIMITE_PPS_CATASTROFE:
                     if self.t_ultimo_paro is None or (ahora - self.t_ultimo_paro) > 30:
                         for plc_id in ["trituradora", "banda", "bombas", "ventilacion", "cargador"]:
@@ -547,8 +676,8 @@ class CoordinadorMina:
                                 f"PLC {eq['nombre']} recuperado automaticamente tras 45s sin actividad anomala.",
                                 plc_id)
                     self.t_ultimo_paro = None
+                    self.estado["seguridad"]["scanning_detectado"] = False
 
-                # Limpiar ventana antigua
                 while self.ventana_paquetes and (ahora - self.ventana_paquetes[0]) > 10:
                     self.ventana_paquetes.popleft()
 
@@ -559,18 +688,18 @@ class CoordinadorMina:
 
     async def main(self):
         await self.conectar()
-        # Inicializar estado en Redis
+        # Limpiar cola de eventos previa por si el contenedor reinicio
+        await self.r.delete(REDIS_SCAN_EVENTS)
         await self.publicar_estado()
 
-        # Iniciar sniffer en hilo separado (scapy bloquea)
         import threading
         sniffer_thread = threading.Thread(target=self.iniciar_sniffer, daemon=True)
         sniffer_thread.start()
 
-        # Tareas asincronas
         await asyncio.gather(
             self.simular_proceso(),
             self.sincronizar_plcs(),
+            self.drenar_eventos_plcs(),
             self.evaluar_amenaza(),
         )
 

@@ -80,7 +80,9 @@ services:
 
   # --- PLC-001 Trituradora primaria (Schneider M340 simulado, Modbus TCP) ---
   plc-trituradora:
-    build: ./plcs/modbus-trituradora
+    build:
+      context: ./plcs
+      dockerfile: modbus-trituradora/Dockerfile
     container_name: plc_trituradora
     hostname: PLC-CRUSHER-01
     depends_on:
@@ -95,11 +97,14 @@ services:
         ipv4_address: 172.25.10.21
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- PLC-002 Banda transportadora (Allen-Bradley simulado, Modbus TCP) ---
   plc-banda:
-    build: ./plcs/modbus-banda
+    build:
+      context: ./plcs
+      dockerfile: modbus-banda/Dockerfile
     container_name: plc_banda
     hostname: PLC-CONVEYOR-02
     depends_on:
@@ -114,11 +119,14 @@ services:
         ipv4_address: 172.25.10.22
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- PLC-003 Bombas de agua / dewatering (Siemens S7-1200, S7comm) ---
   plc-bombas:
-    build: ./plcs/s7-bombas
+    build:
+      context: ./plcs
+      dockerfile: s7-bombas/Dockerfile
     container_name: plc_bombas
     hostname: PLC-PUMPS-03
     depends_on:
@@ -133,11 +141,14 @@ services:
         ipv4_address: 172.25.10.23
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- PLC-004 Ventilacion subterranea (Allen-Bradley, EtherNet/IP) ---
   plc-ventilacion:
-    build: ./plcs/enip-ventilacion
+    build:
+      context: ./plcs
+      dockerfile: enip-ventilacion/Dockerfile
     container_name: plc_ventilacion
     hostname: PLC-VENT-04
     depends_on:
@@ -152,11 +163,14 @@ services:
         ipv4_address: 172.25.10.24
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- RTU-005 Cargador frontal / pala (DNP3 outstation) ---
   rtu-cargador:
-    build: ./plcs/dnp3-cargador
+    build:
+      context: ./plcs
+      dockerfile: dnp3-cargador/Dockerfile
     container_name: rtu_cargador
     hostname: RTU-LOADER-05
     depends_on:
@@ -171,11 +185,14 @@ services:
         ipv4_address: 172.25.10.25
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- BMS-006 Edificios administrativos (BACnet) ---
   bms-edificios:
-    build: ./plcs/bacnet-edificios
+    build:
+      context: ./plcs
+      dockerfile: bacnet-edificios/Dockerfile
     container_name: bms_edificios
     hostname: BMS-BLDG-06
     depends_on:
@@ -190,11 +207,14 @@ services:
         ipv4_address: 172.25.10.26
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- OPC-007 Servidor OPC UA Kepware (KEPServerEX simulado) ---
   opcua-scada:
-    build: ./plcs/opcua-scada
+    build:
+      context: ./plcs
+      dockerfile: opcua-scada/Dockerfile
     container_name: opcua_scada
     hostname: OPCUA-KEP-07
     depends_on:
@@ -204,11 +224,16 @@ services:
     networks:
       ot_network:
         ipv4_address: 172.25.10.27
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # --- IEC-008 Subestación eléctrica (IEC 60870-5-104) ---
   iec104-electrica:
-    build: ./plcs/iec104-electrica
+    build:
+      context: ./plcs
+      dockerfile: iec104-electrica/Dockerfile
     container_name: iec104_electrica
     hostname: RTU-SUB-08
     depends_on:
@@ -218,6 +243,9 @@ services:
     networks:
       ot_network:
         ipv4_address: 172.25.10.28
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     restart: unless-stopped
 
   # =========== INFRAESTRUCTURA OT ===========
@@ -259,6 +287,11 @@ services:
   # =========== KALI ATACANTE (toolkit pre-cargado) ===========
   # Contenedor con TODAS las herramientas ICS pre-instaladas.
   # Acceso: docker exec -it kali_attacker bash
+  #
+  # Conectado a las TRES redes para que pueda escanear/explotar IT, DMZ y OT
+  # directamente. Los bridges Docker están aislados por defecto (DOCKER-ISOLATION
+  # tira tráfico entre redes), así que sin esto el alumno no alcanza los PLCs
+  # del 172.25.10.0/24 desde el 172.25.20.99.
   attacker:
     build: ./attacker-toolkit
     container_name: kali_attacker
@@ -266,6 +299,10 @@ services:
     networks:
       it_network:
         ipv4_address: 172.25.20.99
+      ot_network:
+        ipv4_address: 172.25.10.99
+      dmz_network:
+        ipv4_address: 172.25.30.99
     cap_add:
       - NET_ADMIN
       - NET_RAW

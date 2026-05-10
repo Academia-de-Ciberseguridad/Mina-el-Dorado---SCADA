@@ -194,16 +194,23 @@ docker compose down -v    # -v borra volumen de Redis (resetea estado)
 
 ## 5. La mecánica de "rompe la mina"
 
-El contenedor `coordinator` corre dos cosas en paralelo:
+El contenedor `coordinator` corre tres cosas en paralelo:
 
 1. **Simulador de proceso**: cada segundo recalcula RPM de trituradora, carga
    de banda, nivel del pozo de bombas, CO en galería, temperatura de
    cojinetes, etc. Hay efectos cascada — si las bombas paran, el pozo se
    inunda; si la ventilación para, el CO sube y dispara alerta tóxica.
 
-2. **Sniffer de tráfico OT** (scapy en `eth0`): cuenta paquetes por segundo
-   en la red 172.25.10.0/24 e identifica banderas TCP raras (NULL, FIN,
-   Xmas, SYN sin ACK).
+2. **Sniffer pasivo en la interfaz OT** (scapy): capta ARP/broadcast
+   (host‑discovery `nmap -sn`, `arp-scan`) — esto es lo único que el
+   bridge Docker reparte a otras interfaces.
+
+3. **Drenaje de eventos de cada PLC**: cada PLC corre un mini‑sniffer
+   raw‑socket en su propio namespace y publica a Redis (`ot:scan_events`)
+   cada paquete entrante con TS, IP origen, puerto destino y tipo
+   (NULL/FIN/Xmas/SYN/UDP/ICMP/TCP_CONNECT). El coordinator consume la
+   cola y agrega para calcular pps reales — esto sí ve los SYN escaneo
+   contra puertos cerrados, que el kernel responde con RST.
 
 Tres umbrales:
 
@@ -294,12 +301,16 @@ mina-eldorado-scada/
 
 | Síntoma | Causa | Solución |
 |---|---|---|
-| `coordinator` reinicia en loop | scapy no puede sniffear | Verificar `cap_add: NET_ADMIN` o usar `privileged: true` |
+| `coordinator` reinicia en loop | scapy no puede sniffear | Verificar `cap_add: NET_ADMIN, NET_RAW` (ya en compose) |
+| `coordinator` arranca pero no detecta scans | Bridge Docker no entrega unicast a otras interfaces — la detección real corre en cada PLC y publica a `ot:scan_events` en Redis | `docker exec mina_redis redis-cli LLEN ot:scan_events` debe crecer durante un scan |
 | HMI carga pero no se actualiza | WebSocket bloqueado | Revisar que el puerto 8080 no esté detrás de proxy |
-| `nmap` no ve los PLCs | Atacas desde el host fuera de las redes Docker | Usa el contenedor `kali_attacker` ya conectado a `it_network` |
-| `kali_attacker` falla en build | red lenta para clonar repos | reintentar `docker compose build attacker` |
+| `nmap` no ve los PLCs | Atacas desde el host fuera de las redes Docker | Usa el contenedor `kali_attacker` (multi-homed: `eth2`=OT, `eth1`=IT, `eth0`=DMZ) |
+| `kali_attacker` falla en build | red lenta para clonar repos / pip | reintentar `docker compose build attacker` |
 | Producción siempre en "DETENIDA" | Los PLCs no arrancaron antes que el coordinator | `docker compose restart coordinator` |
 | `mbtget` da timeout | El PLC está crasheado por escaneo previo | Espera 45 s o `docker compose restart plc-trituradora` |
+| `mbtget: command not found` en Kali | Build viejo (mbtget no estaba en apt) | `docker compose build attacker && docker compose up -d --force-recreate attacker` |
+| `mariadb` da `SSL is required` | Cliente moderno fuerza TLS | usar `mariadb --ssl=0 -h ...` |
+| `nmap --script dnp3-info` no existe | Script removido del paquete oficial | usar `dnp3-client 172.25.10.25` (incluido en Kali) |
 | OPC UA da `BadSecurityChecksFailed` | versión asyncua incompatible | El lab usa asyncua 1.1.5; rebuild si modificaste |
 | Performance lenta en Mac/Win | Docker Desktop usa VM | Subir RAM asignada a 8 GB |
 

@@ -39,18 +39,32 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nbtscan \
     mbpoll \
     libmodbus-dev \
+    perl \
     && rm -rf /var/lib/apt/lists/*
 
-# Herramientas específicas de ICS (pip)
+# Herramientas específicas de ICS (pip). NO usamos `|| true` porque enmascara errores
+# de build que dejan el contenedor sin librerías clave (snap7, asyncua, etc).
+# El paquete real en PyPI es `python-snap7`, NO `snap7`.
+# bacpypes (clasico) usa `asyncore`, removido en Python 3.12+. La imagen Kali
+# rolling viene con 3.13 y el import revienta — para BACnet usamos NSE
+# (bacnet-info), que cubre la didactica del modulo.
 RUN pip3 install --break-system-packages \
         pymodbus==3.6.4 \
         opcua \
         asyncua==1.1.5 \
-        bacpypes \
         cpppo \
-        snap7 \
-        easymodbus \
-    || true
+        python-snap7 \
+        easymodbus
+
+# === mbtget: cliente Modbus en Perl (clásico para didáctica ICS) ===
+# No está en apt; descargamos la release y copiamos el script. Es Perl puro,
+# no necesita compilar.
+RUN curl -sSL -o /tmp/mbtget.tar.gz \
+        https://github.com/sourceperl/mbtget/archive/refs/heads/master.tar.gz && \
+    tar -xzf /tmp/mbtget.tar.gz -C /tmp && \
+    cp /tmp/mbtget-master/scripts/mbtget /usr/local/bin/mbtget && \
+    chmod +x /usr/local/bin/mbtget && \
+    rm -rf /tmp/mbtget.tar.gz /tmp/mbtget-master
 
 # === plcscan: detector de PLCs (clásico) ===
 RUN git clone https://github.com/yanlinlin82/plcscan.git /opt/plcscan \
@@ -93,10 +107,13 @@ RUN mkdir -p /opt/wordlists && \
         'engineer:tia2019' \
         > /opt/wordlists/ics-default-creds.txt
 
-# Cheatsheet rápido
+# Cheatsheet rápido + clientes IEC-104 / DNP3 simples (en Perl/Python puro,
+# no requieren los SDK pesados de IEC104-Toolkit)
 COPY cheatsheet.txt /opt/cheatsheet.txt
 COPY tools.sh /opt/tools.sh
-RUN chmod +x /opt/tools.sh
+COPY iec104-client.py /usr/local/bin/iec104-client
+COPY dnp3-client.py /usr/local/bin/dnp3-client
+RUN chmod +x /opt/tools.sh /usr/local/bin/iec104-client /usr/local/bin/dnp3-client
 
 # Bashrc con prompt útil + alias
 RUN echo 'export PS1="\[\e[31m\][KALI-ATTACKER]\[\e[0m\] \w\$ "' >> /root/.bashrc && \

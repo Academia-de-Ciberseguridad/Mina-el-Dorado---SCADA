@@ -17,4 +17,6 @@ EXPOSE 161/udp
 
 # -C = no leer configs del sistema (evita master agentx default que falla en Docker sin IPv6)
 # -c = leer SOLO nuestro conf
-CMD ["/usr/sbin/snmpd", "-C", "-f", "-Lo", "-c", "/etc/snmp/mina.conf", "udp:0.0.0.0:161"]
+# El listener viene del agentaddress del conf — no lo repetimos en CLI o falla con
+# "Error opening specified endpoint" por intentar bindear el puerto dos veces.
+CMD ["/usr/sbin/snmpd", "-C", "-f", "-Lo", "-c", "/etc/snmp/mina.conf"]

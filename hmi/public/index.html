@@ -2,215 +2,410 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>HMI - Mina El Dorado LATAM | SCADA</title>
+<title>HMI · Mina El Dorado LATAM · SCADA War Room</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
-<!-- ============== HEADER PRINCIPAL ============== -->
+<!-- ============== TOPBAR ============== -->
 <header id="topbar">
   <div class="brand">
     <span class="logo">⛏</span>
-    <div>
-      <h1>MINA EL DORADO LATAM</h1>
-      <p class="subtitle">Sistema SCADA Industrial · Aguascalientes, MX</p>
+    <div class="brand-text">
+      <h1>MINA EL DORADO <span class="latam">LATAM</span></h1>
+      <p class="subtitle">SCADA WAR ROOM · Aguascalientes, MX · Cohorte #22-24</p>
     </div>
   </div>
-  <div class="brand-right">
-    <div class="info-block">
-      <span class="label">FECHA</span>
-      <span class="value" id="fecha">--:--:--</span>
+  <div class="topbar-meta">
+    <div class="meta-item"><span class="meta-label">RELOJ UTC-6</span><span class="meta-value mono" id="reloj">--:--:--</span></div>
+    <div class="meta-item"><span class="meta-label">TURNO</span><span class="meta-value" id="turno">06:00 - 18:00</span></div>
+    <div class="meta-item"><span class="meta-label">OPERARIO</span><span class="meta-value" id="operario">--</span></div>
+    <div class="meta-item amenaza-block">
+      <span class="meta-label">NIVEL DE AMENAZA</span>
+      <span class="meta-value badge-amenaza VERDE" id="badge-amenaza">
+        <span class="dot"></span><span id="badge-amenaza-text">VERDE</span>
+      </span>
     </div>
-    <div class="info-block">
-      <span class="label">OPERARIO TURNO</span>
-      <span class="value" id="operario">Carlos M. Rodriguez</span>
-    </div>
-    <div class="info-block">
-      <span class="label">NIVEL DE AMENAZA</span>
-      <span class="value badge" id="nivel-amenaza">VERDE</span>
+    <div class="meta-item">
+      <span class="meta-label">CONEXIÓN HMI</span>
+      <span class="meta-value conn-state conectado" id="conexion-estado">● ONLINE</span>
     </div>
   </div>
 </header>
 
-<!-- ============== BANNER DE EMERGENCIA ============== -->
+<!-- ============== BANNER EMERGENCIA ============== -->
 <div id="alerta-banner" class="oculto">
   <span class="alerta-icon">⚠</span>
-  <span id="alerta-texto">PRODUCCION DETENIDA</span>
-  <span id="alerta-detalle"></span>
+  <span class="alerta-text">PRODUCCIÓN DETENIDA</span>
+  <span class="alerta-detalle" id="alerta-detalle"></span>
+  <span class="alerta-flash">EMERGENCY STOP</span>
 </div>
 
-<!-- ============== STATS PRINCIPALES ============== -->
-<section id="stats">
-  <div class="stat">
-    <span class="stat-label">PRODUCCION ACTUAL</span>
-    <span class="stat-value" id="tph">0</span>
-    <span class="stat-unit">TPH</span>
-    <div class="stat-bar"><div class="stat-bar-fill" id="tph-bar"></div></div>
-  </div>
-  <div class="stat">
-    <span class="stat-label">TONELADAS HOY</span>
-    <span class="stat-value" id="ton-dia">0</span>
-    <span class="stat-unit">/ <span id="ton-objetivo">28800</span> t</span>
-    <div class="stat-bar"><div class="stat-bar-fill green" id="ton-bar"></div></div>
-  </div>
-  <div class="stat danger">
-    <span class="stat-label">PERDIDAS POR PARO</span>
-    <span class="stat-value" id="perdidas">$0.00</span>
-    <span class="stat-unit">USD</span>
-  </div>
-  <div class="stat">
-    <span class="stat-label">SCORE ATACANTE</span>
-    <span class="stat-value" id="score">0</span>
-    <span class="stat-unit">puntos</span>
-    <p class="stat-help">Hallazgos del estudiante</p>
-  </div>
-  <div class="stat">
-    <span class="stat-label">TRAFICO RED OT</span>
-    <span class="stat-value" id="pps">0</span>
-    <span class="stat-unit">pps</span>
-    <p class="stat-help">Max: <span id="pps-max">0</span></p>
-  </div>
-</section>
+<!-- ============== MAIN GRID ============== -->
+<main id="warroom">
 
-<!-- ============== VISTA PRINCIPAL ============== -->
-<main id="principal">
+  <!-- ====== ROW 1: KPIs gauges + tráfico OT ====== -->
+  <section id="row-kpis">
+    <div class="card kpi-card">
+      <div class="card-head"><span class="card-title">PRODUCCIÓN</span><span class="card-tag">TPH</span></div>
+      <div class="gauge-wrap">
+        <svg class="gauge" viewBox="0 0 120 120">
+          <circle class="gauge-bg" cx="60" cy="60" r="48"></circle>
+          <circle class="gauge-fill" id="g-tph-fill" cx="60" cy="60" r="48"></circle>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-value mono" id="g-tph-val">0</div>
+          <div class="gauge-unit">tph / <span id="g-tph-nominal">1200</span></div>
+        </div>
+      </div>
+      <div class="kpi-foot">
+        <span class="kpi-label">Toneladas hoy</span>
+        <span class="kpi-foot-val mono"><span id="ton-dia">0</span> / <span id="ton-objetivo">28800</span></span>
+      </div>
+    </div>
 
-  <!-- Lado izquierdo: vista esquematica de la mina -->
-  <section id="vista-mina">
-    <h2>VISTA ESQUEMATICA DEL PROCESO</h2>
-    <svg id="mina-svg" viewBox="0 0 900 600" preserveAspectRatio="xMidYMid meet">
-      <!-- Cielo -->
-      <rect x="0" y="0" width="900" height="200" fill="#1a2540"/>
-      <!-- Sol -->
-      <circle cx="780" cy="60" r="25" fill="#ffd166"/>
-      <!-- Nubes -->
-      <ellipse cx="200" cy="50" rx="40" ry="12" fill="#2c3e50" opacity="0.6"/>
-      <ellipse cx="450" cy="80" rx="50" ry="15" fill="#2c3e50" opacity="0.5"/>
+    <div class="card kpi-card">
+      <div class="card-head"><span class="card-title">PRESIÓN BOMBAS</span><span class="card-tag">bar</span></div>
+      <div class="gauge-wrap">
+        <svg class="gauge" viewBox="0 0 120 120">
+          <circle class="gauge-bg" cx="60" cy="60" r="48"></circle>
+          <circle class="gauge-fill" id="g-bar-fill" cx="60" cy="60" r="48"></circle>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-value mono" id="g-bar-val">0</div>
+          <div class="gauge-unit">bar</div>
+        </div>
+      </div>
+      <div class="kpi-foot">
+        <span class="kpi-label">Nivel pozo</span>
+        <span class="kpi-foot-val mono"><span id="g-pozo">0</span> m</span>
+      </div>
+    </div>
 
-      <!-- Tierra (suelo) -->
-      <rect x="0" y="200" width="900" height="400" fill="#3d2817"/>
-      <!-- Pit / Tajo abierto -->
-      <polygon points="50,200 50,400 250,500 350,500 350,200" fill="#5c3a1f"/>
-      <polygon points="50,200 50,400 250,500" fill="#4a2d18"/>
-      <!-- Niveles del tajo -->
-      <line x1="100" y1="240" x2="300" y2="240" stroke="#6b4424" stroke-width="2"/>
-      <line x1="120" y1="290" x2="320" y2="290" stroke="#6b4424" stroke-width="2"/>
-      <line x1="150" y1="350" x2="340" y2="350" stroke="#6b4424" stroke-width="2"/>
+    <div class="card kpi-card">
+      <div class="card-head"><span class="card-title">CO GALERÍA</span><span class="card-tag">ppm</span></div>
+      <div class="gauge-wrap">
+        <svg class="gauge" viewBox="0 0 120 120">
+          <circle class="gauge-bg" cx="60" cy="60" r="48"></circle>
+          <circle class="gauge-fill" id="g-co-fill" cx="60" cy="60" r="48"></circle>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-value mono" id="g-co-val">0</div>
+          <div class="gauge-unit">ppm</div>
+        </div>
+      </div>
+      <div class="kpi-foot">
+        <span class="kpi-label">Temp. galería</span>
+        <span class="kpi-foot-val mono"><span id="g-tempgal">0</span> °C</span>
+      </div>
+    </div>
 
-      <!-- ================ CARGADOR (PALA) ================ -->
-      <g id="g-cargador" class="equipo" data-id="cargador">
-        <rect x="170" y="380" width="60" height="35" fill="#f0a500" stroke="#000" stroke-width="2"/>
-        <rect x="155" y="395" width="20" height="20" fill="#222" stroke="#000"/>
-        <rect x="225" y="395" width="20" height="20" fill="#222" stroke="#000"/>
-        <rect x="180" y="365" width="40" height="20" fill="#f0a500" stroke="#000"/>
-        <line x1="200" y1="365" x2="180" y2="340" stroke="#666" stroke-width="3"/>
-        <polygon points="170,335 195,335 195,345" fill="#888"/>
-        <text x="200" y="430" class="label-mina" id="lbl-cargador">CARGADOR</text>
-      </g>
+    <div class="card kpi-card">
+      <div class="card-head"><span class="card-title">SUBESTACIÓN</span><span class="card-tag">kV</span></div>
+      <div class="gauge-wrap">
+        <svg class="gauge" viewBox="0 0 120 120">
+          <circle class="gauge-bg" cx="60" cy="60" r="48"></circle>
+          <circle class="gauge-fill" id="g-kv-fill" cx="60" cy="60" r="48"></circle>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-value mono" id="g-kv-val">0</div>
+          <div class="gauge-unit">kV / 60Hz</div>
+        </div>
+      </div>
+      <div class="kpi-foot">
+        <span class="kpi-label">Potencia</span>
+        <span class="kpi-foot-val mono"><span id="g-mw">0</span> MW</span>
+      </div>
+    </div>
 
-      <!-- ================ TRITURADORA ================ -->
-      <g id="g-trituradora" class="equipo" data-id="trituradora">
-        <rect x="400" y="320" width="120" height="100" fill="#465c6e" stroke="#000" stroke-width="2"/>
-        <rect x="410" y="280" width="100" height="40" fill="#5d7589" stroke="#000"/>
-        <text x="460" y="305" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">TOLVA</text>
-        <!-- Engranajes giratorios -->
-        <circle cx="430" cy="370" r="18" fill="#888" stroke="#000" stroke-width="2" class="gear"/>
-        <circle cx="490" cy="370" r="18" fill="#888" stroke="#000" stroke-width="2" class="gear"/>
-        <circle cx="430" cy="370" r="3" fill="#000"/>
-        <circle cx="490" cy="370" r="3" fill="#000"/>
-        <text x="460" y="445" class="label-mina" id="lbl-trituradora">TRITURADORA</text>
-      </g>
-
-      <!-- ================ BANDA TRANSPORTADORA ================ -->
-      <g id="g-banda" class="equipo" data-id="banda">
-        <rect x="520" y="395" width="280" height="20" fill="#222" stroke="#000" stroke-width="2"/>
-        <circle cx="525" cy="405" r="12" fill="#666" stroke="#000" stroke-width="1.5"/>
-        <circle cx="795" cy="405" r="12" fill="#666" stroke="#000" stroke-width="1.5"/>
-        <!-- Mineral en la banda (animado) -->
-        <g id="banda-mineral">
-          <rect x="540" y="385" width="14" height="10" fill="#a0703c"/>
-          <rect x="580" y="385" width="14" height="10" fill="#a0703c"/>
-          <rect x="620" y="385" width="14" height="10" fill="#a0703c"/>
-          <rect x="660" y="385" width="14" height="10" fill="#a0703c"/>
-          <rect x="700" y="385" width="14" height="10" fill="#a0703c"/>
-          <rect x="740" y="385" width="14" height="10" fill="#a0703c"/>
-        </g>
-        <text x="660" y="445" class="label-mina" id="lbl-banda">BANDA B-200</text>
-      </g>
-
-      <!-- ================ BOMBAS DE AGUA ================ -->
-      <g id="g-bombas" class="equipo" data-id="bombas">
-        <rect x="80" y="450" width="80" height="60" fill="#2980b9" stroke="#000" stroke-width="2" rx="3"/>
-        <circle cx="120" cy="480" r="18" fill="#5dade2" stroke="#000" stroke-width="2"/>
-        <text x="120" y="485" text-anchor="middle" fill="#000" font-size="14" font-weight="bold">P</text>
-        <!-- Agua saliendo -->
-        <path d="M160,470 Q175,470 180,460" stroke="#3498db" stroke-width="3" fill="none" id="agua"/>
-        <text x="120" y="535" class="label-mina" id="lbl-bombas">BOMBAS</text>
-      </g>
-
-      <!-- ================ VENTILACION ================ -->
-      <g id="g-ventilacion" class="equipo" data-id="ventilacion">
-        <rect x="700" y="450" width="100" height="80" fill="#27ae60" stroke="#000" stroke-width="2" rx="3"/>
-        <!-- Aspas -->
-        <g transform="translate(750,490)" class="ventilador">
-          <line x1="0" y1="-25" x2="0" y2="25" stroke="#fff" stroke-width="4"/>
-          <line x1="-25" y1="0" x2="25" y2="0" stroke="#fff" stroke-width="4"/>
-          <line x1="-18" y1="-18" x2="18" y2="18" stroke="#fff" stroke-width="4"/>
-          <line x1="-18" y1="18" x2="18" y2="-18" stroke="#fff" stroke-width="4"/>
-          <circle cx="0" cy="0" r="4" fill="#000"/>
-        </g>
-        <text x="750" y="555" class="label-mina" id="lbl-ventilacion">VENTILACION</text>
-      </g>
-
-      <!-- ================ EDIFICIOS BMS ================ -->
-      <g id="g-edificios" class="equipo" data-id="edificios">
-        <rect x="400" y="500" width="80" height="60" fill="#7f8c8d" stroke="#000" stroke-width="2"/>
-        <rect x="410" y="510" width="15" height="15" fill="#f1c40f"/>
-        <rect x="430" y="510" width="15" height="15" fill="#f1c40f"/>
-        <rect x="450" y="510" width="15" height="15" fill="#f1c40f"/>
-        <rect x="410" y="530" width="15" height="15" fill="#f1c40f"/>
-        <rect x="430" y="530" width="15" height="15" fill="#7f8c8d"/>
-        <rect x="450" y="530" width="15" height="15" fill="#f1c40f"/>
-        <text x="440" y="580" class="label-mina" id="lbl-edificios">OFICINAS</text>
-      </g>
-    </svg>
+    <div class="card kpi-card danger-card">
+      <div class="card-head"><span class="card-title">PÉRDIDAS POR PARO</span><span class="card-tag">USD</span></div>
+      <div class="usd-display">
+        <div class="usd-value mono" id="usd-val">$0.00</div>
+        <div class="usd-rate">$<span id="usd-rate">114,600</span>/h en mineral no producido</div>
+      </div>
+      <div class="kpi-foot">
+        <span class="kpi-label">Score atacante</span>
+        <span class="kpi-foot-val mono" id="score">0 pts</span>
+      </div>
+    </div>
   </section>
 
-  <!-- Lado derecho: detalles + alertas -->
-  <aside id="lateral">
-
-    <section class="panel">
-      <h3>EQUIPOS Y ESTADOS</h3>
-      <table class="tabla-equipos" id="tabla-equipos">
-        <thead><tr><th>Equipo</th><th>IP</th><th>Protocolo</th><th>Estado</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </section>
-
-    <section class="panel" id="panel-tecnicas">
-      <h3>TECNICAS DE SCANNING DETECTADAS</h3>
-      <div id="tecnicas-list">
-        <p class="sin-datos">Esperando trafico de scanning...</p>
+  <!-- ====== ROW 2: Esquema mina + panel red OT ====== -->
+  <section id="row-main">
+    <div class="card schema-card">
+      <div class="card-head">
+        <span class="card-title">VISTA ESQUEMÁTICA DEL PROCESO</span>
+        <span class="card-tag" id="prod-status-tag">RUNNING</span>
       </div>
-    </section>
+      <svg id="mina-svg" viewBox="0 0 900 480" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="#0a1428"/>
+            <stop offset="100%" stop-color="#162236"/>
+          </linearGradient>
+          <linearGradient id="tierra" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="#3d2817"/>
+            <stop offset="100%" stop-color="#2a1c10"/>
+          </linearGradient>
+          <linearGradient id="metal" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="#5d7589"/>
+            <stop offset="100%" stop-color="#33485c"/>
+          </linearGradient>
+          <radialGradient id="luna" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0%" stop-color="#ffd166"/>
+            <stop offset="100%" stop-color="#b87f1b"/>
+          </radialGradient>
+          <pattern id="trama-tierra" width="6" height="6" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="0.5" fill="#5c3a1f" opacity="0.6"/>
+          </pattern>
+        </defs>
 
-    <section class="panel">
-      <h3>ALERTAS DE SEGURIDAD</h3>
-      <div id="alertas-list">
-        <p class="sin-datos">Sin alertas activas</p>
+        <!-- Cielo + sol + estrellas decorativas -->
+        <rect x="0" y="0" width="900" height="180" fill="url(#sky)"/>
+        <circle cx="780" cy="55" r="25" fill="url(#luna)" filter="drop-shadow(0 0 20px #ffd16680)"/>
+        <ellipse cx="200" cy="50" rx="40" ry="9" fill="#1a2540" opacity="0.7"/>
+        <ellipse cx="450" cy="80" rx="55" ry="12" fill="#1a2540" opacity="0.6"/>
+        <circle cx="100" cy="35" r="1" fill="#fff" opacity="0.7"/>
+        <circle cx="320" cy="25" r="1" fill="#fff" opacity="0.5"/>
+        <circle cx="560" cy="40" r="1" fill="#fff" opacity="0.6"/>
+        <circle cx="650" cy="22" r="1" fill="#fff" opacity="0.8"/>
+
+        <!-- Suelo con trama -->
+        <rect x="0" y="180" width="900" height="300" fill="url(#tierra)"/>
+        <rect x="0" y="180" width="900" height="300" fill="url(#trama-tierra)"/>
+
+        <!-- Tajo abierto con niveles -->
+        <polygon points="40,180 40,360 220,440 360,440 360,180" fill="#5c3a1f"/>
+        <polygon points="40,180 40,360 220,440" fill="#3d2817"/>
+        <polygon points="40,180 360,180 360,200 40,200" fill="#6b4424"/>
+        <line x1="80" y1="220" x2="320" y2="220" stroke="#7d5530" stroke-width="2" opacity="0.7"/>
+        <line x1="100" y1="270" x2="320" y2="270" stroke="#7d5530" stroke-width="2" opacity="0.7"/>
+        <line x1="130" y1="320" x2="320" y2="320" stroke="#7d5530" stroke-width="2" opacity="0.7"/>
+        <line x1="170" y1="380" x2="320" y2="380" stroke="#7d5530" stroke-width="2" opacity="0.7"/>
+
+        <!-- Cargador frontal con animación -->
+        <g id="g-cargador" class="equipo" data-id="cargador">
+          <rect x="160" y="370" width="70" height="35" fill="#f0a500" stroke="#000" stroke-width="2" rx="2"/>
+          <rect x="145" y="385" width="22" height="22" fill="#1a1a1a" stroke="#000"/>
+          <rect x="223" y="385" width="22" height="22" fill="#1a1a1a" stroke="#000"/>
+          <circle cx="156" cy="396" r="5" fill="#444"/>
+          <circle cx="234" cy="396" r="5" fill="#444"/>
+          <rect x="175" y="350" width="42" height="22" fill="#f0a500" stroke="#000"/>
+          <rect x="183" y="356" width="10" height="10" fill="#5dade2"/>
+          <rect x="200" y="356" width="10" height="10" fill="#5dade2"/>
+          <line x1="195" y1="350" x2="170" y2="320" stroke="#888" stroke-width="3" stroke-linecap="round"/>
+          <polygon points="155,310 185,315 175,325" fill="#999" stroke="#444"/>
+          <text x="195" y="425" class="label-mina">CARGADOR</text>
+          <text x="195" y="438" class="label-ip mono">.25 DNP3</text>
+        </g>
+
+        <!-- Trituradora -->
+        <g id="g-trituradora" class="equipo" data-id="trituradora">
+          <rect x="400" y="290" width="130" height="110" fill="url(#metal)" stroke="#000" stroke-width="2" rx="3"/>
+          <rect x="412" y="250" width="106" height="40" fill="#5d7589" stroke="#000" rx="2"/>
+          <text x="465" y="275" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">TOLVA</text>
+          <!-- Engranajes giratorios -->
+          <g class="gear-group">
+            <circle cx="430" cy="345" r="22" fill="#666" stroke="#222" stroke-width="2" class="gear"/>
+            <circle cx="430" cy="345" r="4" fill="#1a1a1a"/>
+            <circle cx="430" cy="345" r="22" fill="none" stroke="#222" stroke-width="1" stroke-dasharray="4 3" class="gear-teeth"/>
+          </g>
+          <g class="gear-group">
+            <circle cx="500" cy="345" r="22" fill="#666" stroke="#222" stroke-width="2" class="gear gear-rev"/>
+            <circle cx="500" cy="345" r="4" fill="#1a1a1a"/>
+            <circle cx="500" cy="345" r="22" fill="none" stroke="#222" stroke-width="1" stroke-dasharray="4 3" class="gear-teeth gear-rev"/>
+          </g>
+          <!-- LEDs de estado -->
+          <circle cx="415" cy="395" r="3" fill="#27ae60" class="led"/>
+          <circle cx="425" cy="395" r="3" fill="#444"/>
+          <circle cx="435" cy="395" r="3" fill="#27ae60" class="led"/>
+          <text x="465" y="418" class="label-mina">TRITURADORA</text>
+          <text x="465" y="430" class="label-ip mono">.21 Modbus</text>
+        </g>
+
+        <!-- Banda transportadora con mineral animado -->
+        <g id="g-banda" class="equipo" data-id="banda">
+          <rect x="530" y="370" width="280" height="20" fill="#222" stroke="#000" stroke-width="2"/>
+          <circle cx="535" cy="380" r="13" fill="#666" stroke="#000" stroke-width="2"/>
+          <circle cx="805" cy="380" r="13" fill="#666" stroke="#000" stroke-width="2"/>
+          <circle cx="535" cy="380" r="3" fill="#1a1a1a"/>
+          <circle cx="805" cy="380" r="3" fill="#1a1a1a"/>
+          <g id="banda-mineral">
+            <rect x="550" y="358" width="14" height="12" fill="#a0703c" rx="1"/>
+            <rect x="590" y="358" width="14" height="12" fill="#8c5e30" rx="1"/>
+            <rect x="630" y="358" width="14" height="12" fill="#a0703c" rx="1"/>
+            <rect x="670" y="358" width="14" height="12" fill="#9c6c38" rx="1"/>
+            <rect x="710" y="358" width="14" height="12" fill="#a0703c" rx="1"/>
+            <rect x="750" y="358" width="14" height="12" fill="#8c5e30" rx="1"/>
+          </g>
+          <text x="670" y="418" class="label-mina">BANDA B-200</text>
+          <text x="670" y="430" class="label-ip mono">.22 Modbus</text>
+        </g>
+
+        <!-- Bombas (con agua animada) -->
+        <g id="g-bombas" class="equipo" data-id="bombas">
+          <rect x="40" y="395" width="100" height="65" fill="#2980b9" stroke="#000" stroke-width="2" rx="3"/>
+          <circle cx="90" cy="425" r="20" fill="#5dade2" stroke="#000" stroke-width="2"/>
+          <text x="90" y="431" text-anchor="middle" fill="#000" font-size="16" font-weight="800">P</text>
+          <path d="M140,415 Q160,415 165,400 Q170,385 175,395" stroke="#3498db" stroke-width="3" fill="none" id="agua-flow" class="agua"/>
+          <circle cx="172" cy="392" r="2" fill="#5dade2" class="gota"/>
+          <text x="90" y="475" class="label-mina">BOMBAS</text>
+          <text x="90" y="468" class="label-ip mono">.23 S7</text>
+        </g>
+
+        <!-- Galería subterránea con ventilación -->
+        <rect x="450" y="420" width="320" height="50" fill="#1a1009" stroke="#5c3a1f" stroke-width="2"/>
+        <text x="610" y="438" text-anchor="middle" fill="#5c3a1f" font-size="9">GALERÍA NORTE</text>
+        <g id="g-ventilacion" class="equipo" data-id="ventilacion">
+          <rect x="690" y="420" width="80" height="50" fill="#27ae60" stroke="#000" stroke-width="2" rx="2"/>
+          <g transform="translate(730,445)" class="ventilador">
+            <line x1="0" y1="-18" x2="0" y2="18" stroke="#fff" stroke-width="3"/>
+            <line x1="-18" y1="0" x2="18" y2="0" stroke="#fff" stroke-width="3"/>
+            <line x1="-13" y1="-13" x2="13" y2="13" stroke="#fff" stroke-width="3"/>
+            <line x1="-13" y1="13" x2="13" y2="-13" stroke="#fff" stroke-width="3"/>
+            <circle cx="0" cy="0" r="3" fill="#1a1a1a"/>
+          </g>
+          <text x="730" y="412" class="label-mina">VENT.</text>
+          <text x="730" y="398" class="label-ip mono">.24 ENIP</text>
+        </g>
+
+        <!-- Edificios -->
+        <g id="g-edificios" class="equipo" data-id="edificios">
+          <rect x="800" y="220" width="80" height="100" fill="#7f8c8d" stroke="#000" stroke-width="2"/>
+          <rect x="810" y="232" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="830" y="232" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="850" y="232" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="810" y="252" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="830" y="252" width="14" height="14" fill="#444" class="ventana"/>
+          <rect x="850" y="252" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="810" y="272" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="830" y="272" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <rect x="850" y="272" width="14" height="14" fill="#f1c40f" class="ventana"/>
+          <text x="840" y="338" class="label-mina">OFICINAS</text>
+          <text x="840" y="350" class="label-ip mono">.26 BACnet</text>
+        </g>
+
+        <!-- Subestación eléctrica -->
+        <g id="g-subestacion" class="equipo" data-id="subestacion">
+          <rect x="600" y="220" width="60" height="55" fill="#34495e" stroke="#000" stroke-width="2"/>
+          <line x1="615" y1="190" x2="615" y2="220" stroke="#888" stroke-width="2"/>
+          <line x1="630" y1="180" x2="630" y2="220" stroke="#888" stroke-width="2"/>
+          <line x1="645" y1="190" x2="645" y2="220" stroke="#888" stroke-width="2"/>
+          <circle cx="615" cy="190" r="3" fill="#f1c40f"/>
+          <circle cx="630" cy="180" r="3" fill="#f1c40f"/>
+          <circle cx="645" cy="190" r="3" fill="#f1c40f"/>
+          <text x="630" y="250" text-anchor="middle" fill="#fff" font-size="14">⚡</text>
+          <text x="630" y="290" class="label-mina">SUBEST.</text>
+          <text x="630" y="302" class="label-ip mono">.28 IEC-104</text>
+        </g>
+
+        <!-- OPC UA Server (rack) -->
+        <g id="g-opcua" class="equipo" data-id="opcua">
+          <rect x="700" y="220" width="55" height="55" fill="#2c3e50" stroke="#000" stroke-width="2" rx="2"/>
+          <rect x="705" y="226" width="45" height="6" fill="#1a252f"/>
+          <rect x="705" y="236" width="45" height="6" fill="#1a252f"/>
+          <rect x="705" y="246" width="45" height="6" fill="#1a252f"/>
+          <rect x="705" y="256" width="45" height="6" fill="#1a252f"/>
+          <circle cx="709" cy="229" r="1.5" fill="#27ae60" class="led"/>
+          <circle cx="713" cy="229" r="1.5" fill="#27ae60" class="led"/>
+          <circle cx="709" cy="239" r="1.5" fill="#27ae60" class="led"/>
+          <text x="727" y="290" class="label-mina">OPC UA</text>
+          <text x="727" y="302" class="label-ip mono">.27 Kepware</text>
+        </g>
+
+        <!-- Flechas de flujo material -->
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#f0a500" opacity="0.7"/>
+          </marker>
+        </defs>
+        <path d="M250,395 L390,360" stroke="#f0a500" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#arrowhead)" opacity="0.6">
+          <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="1s" repeatCount="indefinite"/>
+        </path>
+        <path d="M530,360 L530,378" stroke="#f0a500" stroke-width="2" fill="none" marker-end="url(#arrowhead)" opacity="0.6"/>
+      </svg>
+    </div>
+
+    <!-- Lateral derecho: red OT -->
+    <div class="warroom-side">
+      <div class="card">
+        <div class="card-head"><span class="card-title">TRÁFICO RED OT</span><span class="card-tag mono"><span id="pps-now">0</span> pps</span></div>
+        <div class="trafico-block">
+          <svg class="sparkline" id="spark-pps" viewBox="0 0 200 60" preserveAspectRatio="none">
+            <polyline class="spark-line" id="spark-pps-line" points=""/>
+            <polyline class="spark-fill" id="spark-pps-fill" points=""/>
+          </svg>
+          <div class="trafico-stats">
+            <div class="trafico-stat">
+              <span class="ts-label">PICO 60s</span>
+              <span class="ts-val mono" id="pps-peak">0</span>
+            </div>
+            <div class="trafico-stat">
+              <span class="ts-label">MAX SESIÓN</span>
+              <span class="ts-val mono" id="pps-max">0</span>
+            </div>
+            <div class="trafico-stat">
+              <span class="ts-label">UMBRAL DAÑO</span>
+              <span class="ts-val mono">80</span>
+            </div>
+          </div>
+        </div>
       </div>
-    </section>
-  </aside>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">TÉCNICAS DETECTADAS</span></div>
+        <div id="tecnicas-list" class="tecnicas-grid">
+          <span class="sin-datos">Esperando tráfico...</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">ATACANTES IDENTIFICADOS</span></div>
+        <ul id="atacantes-list" class="atacantes">
+          <li class="sin-datos">Sin actividad anómala</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== ROW 3: Telemetría por equipo (grid 4x2) ====== -->
+  <section id="row-equipos">
+    <div class="row-header">
+      <span class="row-title">TELEMETRÍA POR EQUIPO</span>
+      <span class="row-sub">8 dispositivos · 9 protocolos ICS · datos en vivo cada 1 s</span>
+    </div>
+    <div id="grid-equipos" class="grid-equipos">
+      <!-- generados por JS -->
+    </div>
+  </section>
+
+  <!-- ====== ROW 4: Alertas timeline ====== -->
+  <section id="row-alertas">
+    <div class="card alertas-card">
+      <div class="card-head">
+        <span class="card-title">REGISTRO DE EVENTOS DE SEGURIDAD</span>
+        <span class="card-tag" id="alertas-count">0 eventos</span>
+      </div>
+      <div id="alertas-timeline" class="alertas-timeline">
+        <p class="sin-datos">Sin alertas. Sistema operando con normalidad.</p>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <!-- ============== FOOTER ============== -->
 <footer>
-  <p>
-    Mina El Dorado LATAM · SCADA HMI v3.2.1 ·
-    <span id="conexion-estado" class="conectado">● CONECTADO</span> ·
-    Academia de Ciberseguridad LATAM · Modulo 3: Scanning ICS/SCADA (Diapositivas 191-238)
-  </p>
+  <span>Mina El Dorado LATAM · SCADA HMI v3.3 War-Room Edition</span>
+  <span class="footer-sep">·</span>
+  <span>Academia de Ciberseguridad LATAM · Módulo 3: Scanning ICS/SCADA (191-238)</span>
+  <span class="footer-sep">·</span>
+  <span class="mono" id="footer-uptime">uptime --</span>
 </footer>
 
 <script src="app.js"></script>
